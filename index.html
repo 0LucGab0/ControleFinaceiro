@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle de Finanças Pessoais</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        slate: tailwind.colors.slate,
+                        emerald: tailwind.colors.emerald,
+                        rose: tailwind.colors.rose,
+                        indigo: tailwind.colors.indigo,
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Use Inter font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --nm-bg: #1e293b;
+            --nm-light: rgba(255, 255, 255, 0.03);
+            --nm-dark: rgba(0, 0, 0, 0.5);
+            --nm-accent: #10b981;
+        }
+
+        body {
+            background-color: var(--nm-bg);
+            color: #e2e8f0;
+        }
+
+        /* Neumorphic Flat Surface */
+        .nm-flat {
+            background: var(--nm-bg);
+            box-shadow: 8px 8px 16px var(--nm-dark), 
+                       -8px -8px 16px var(--nm-light);
+            border: 1px solid rgba(255, 255, 255, 0.02);
+        }
+
+        /* Neumorphic Inset (Sunken) */
+        .nm-inset {
+            background: var(--nm-bg);
+            box-shadow: inset 6px 6px 12px var(--nm-dark), 
+                        inset -6px -6px 12px var(--nm-light);
+            border: none;
+        }
+
+        /* Neumorphic Button (Pushed Out) */
+        .nm-btn {
+            background: var(--nm-bg);
+            box-shadow: 4px 4px 8px var(--nm-dark), 
+                       -4px -4px 8px var(--nm-light);
+            transition: all 0.2s ease;
+            border: 1px solid rgba(255, 255, 255, 0.01);
+        }
+
+        .nm-btn:active {
+            box-shadow: inset 3px 3px 6px var(--nm-dark), 
+                        inset -3px -3px 6px var(--nm-light);
+            transform: scale(0.98);
+        }
+
+        .nm-btn-accent {
+            background: linear-gradient(145deg, #059669, #10b981);
+            box-shadow: 4px 4px 8px var(--nm-dark), 
+                       -4px -4px 8px var(--nm-light);
+            transition: all 0.2s ease;
+        }
+        
+        .nm-btn-accent:active {
+            background: #059669;
+            box-shadow: inset 3px 3px 6px rgba(0,0,0,0.3);
+            transform: scale(0.98);
+        }
+
+        /* Toast animation */
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes slideOut {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(100%); opacity: 0; }
+        }
+        .toast-enter { animation: slideIn 0.3s ease-out forwards; }
+        .toast-exit { animation: slideOut 0.3s ease-out forwards; }
+        
+        body.hide-values .sensitive {
+            filter: blur(6px);
+            opacity: 0.7;
+            pointer-events: none;
+            user-select: none;
+            transition: filter 0.3s ease, opacity 0.3s ease;
+        }
+        body:not(.hide-values) .sensitive {
+            transition: filter 0.3s ease, opacity 0.3s ease;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--nm-bg); }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="bg-slate-900 font-sans text-slate-200">
+    <div class="max-w-7xl mx-auto px-4 py-8">
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+            <h1 class="text-3xl font-bold text-white flex items-center gap-3">
+                <i class="fa-solid fa-wallet text-emerald-500"></i>
+                FinançasPRO
+                <button id="toggleVisibilityBtn" onclick="toggleVisibility()" class="ml-2 text-slate-400 hover:text-white transition p-2 rounded-full nm-btn" title="Ocultar valores">
+                    <i id="visibilityIcon" class="fa-solid fa-eye"></i>
+                </button>
+            </h1>
+            <div class="flex gap-3">
+                <button id="btnExport" class="nm-btn text-white px-4 py-2 rounded-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-download"></i> Exportar Backup
+                </button>
+                <label for="fileImport" class="nm-btn-accent text-white px-4 py-2 rounded-lg transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-upload"></i> Importar Backup
+                </label>
+                <input type="file" id="fileImport" accept=".json" class="hidden">
+            </div>
+        </header>
+
+        <!-- Dashboard -->
+        <div class="flex flex-col gap-6 mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="nm-flat p-6 rounded-2xl flex flex-col justify-between transition group">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-slate-400 font-semibold">Saldo Atual</h3>
+                        <div class="nm-inset p-3 rounded-full text-slate-300">
+                            <i class="fa-solid fa-building-columns text-xl"></i>
+                        </div>
+                    </div>
+                    <p id="totalBalance" class="text-3xl font-bold text-white sensitive">R$ 0,00</p>
+                </div>
+                
+                <div class="nm-flat p-6 rounded-2xl flex flex-col justify-between transition group">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-slate-400 font-semibold">Cartão de Crédito</h3>
+                        <div class="nm-inset p-3 rounded-full text-blue-400 cursor-pointer hover:text-blue-300 transition" onclick="setCreditLimit()" title="Alterar Limite">
+                            <i class="fa-solid fa-credit-card text-xl"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <p id="creditAvailable" class="text-3xl font-bold text-blue-400 sensitive">R$ 0,00</p>
+                        <div class="flex flex-col mt-2 pt-2 border-t border-slate-700">
+                            <div class="flex justify-between items-center text-sm">
+                                <span class="text-slate-400">Fatura (<span id="creditBillMonthLabel">Atual</span>):</span>
+                                <span id="creditBillDisplay" class="text-rose-400 font-bold sensitive">R$ 0,00</span>
+                            </div>
+                            <div class="flex justify-between items-center text-sm mt-1">
+                                <span class="text-slate-400">Vencimento:</span>
+                                <span class="text-slate-300 font-medium cursor-pointer hover:text-white transition flex items-center gap-1" onclick="setCreditDueDate()" title="Alterar Vencimento">
+                                    <span id="creditDueDateDisplay">Dia 10</span> <i class="fa-solid fa-pen text-[10px] text-slate-500"></i>
+                                </span>
+                            </div>
+                            <div class="flex justify-between items-center text-sm mt-1">
+                                <span class="text-slate-500">Limite Total:</span>
+                                <span id="creditLimitDisplay" class="text-slate-500 sensitive">R$ 0,00</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="nm-flat p-6 rounded-2xl flex flex-col justify-between transition group">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-slate-400 font-semibold">Investimentos</h3>
+                        <div class="nm-inset p-3 rounded-full text-amber-400">
+                            <i class="fa-solid fa-chart-line text-xl"></i>
+                        </div>
+                    </div>
+                    <p id="totalInvestments" class="text-3xl font-bold text-amber-400 sensitive">R$ 0,00</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="nm-flat p-6 rounded-2xl flex flex-col justify-between transition group">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-slate-400 font-semibold">Receitas</h3>
+                        <div class="nm-inset p-3 rounded-full text-emerald-400">
+                            <i class="fa-solid fa-arrow-trend-up text-xl"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <p id="totalIncome" class="text-3xl font-bold text-emerald-400 sensitive">R$ 0,00</p>
+                        <p class="text-xs text-slate-500 mt-2 flex justify-between border-t border-slate-700 pt-2"><span>Acumulado no Ano:</span> <span id="annualIncomeDisplay" class="text-slate-400 font-medium sensitive">R$ 0,00</span></p>
+                    </div>
+                </div>
+                
+                <div class="nm-flat p-6 rounded-2xl flex flex-col justify-between transition group">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-slate-400 font-semibold">Despesas</h3>
+                        <div class="nm-inset p-3 rounded-full text-rose-400">
+                            <i class="fa-solid fa-arrow-trend-down text-xl"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <p id="totalExpense" class="text-3xl font-bold text-rose-400 sensitive">R$ 0,00</p>
+                        <p class="text-xs text-slate-500 mt-2 flex justify-between border-t border-slate-700 pt-2"><span>Acumulado no Ano:</span> <span id="annualExpenseDisplay" class="text-slate-400 font-medium sensitive">R$ 0,00</span></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+            <!-- Form -->
+            <div class="nm-flat p-6 rounded-2xl lg:col-span-1">
+                <h2 id="formTitle" class="text-xl font-bold mb-6 text-white border-b border-slate-700/50 pb-2">Nova Transação</h2>
+                <form id="transactionForm" class="flex flex-col gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Descrição</label>
+                        <input type="text" id="desc" required class="w-full px-4 py-2 rounded-lg nm-inset text-white focus:ring-2 focus:ring-emerald-500 outline-none transition placeholder-slate-500" placeholder="Ex: Salário, Mercado...">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Valor (R$)</label>
+                        <input type="number" id="amount" step="0.01" min="0.01" required class="w-full px-4 py-2 rounded-lg nm-inset text-white focus:ring-2 focus:ring-emerald-500 outline-none transition placeholder-slate-500" placeholder="0.00">
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="flex flex-col">
+                            <label class="block text-sm font-medium text-slate-300 mb-1">Tipo</label>
+                            <div class="grid grid-cols-2 gap-3 flex-1">
+                                <label class="cursor-pointer h-full">
+                                    <input type="radio" name="type" value="income" class="peer hidden" checked>
+                                    <div class="text-center px-2 py-2 rounded-lg nm-btn text-slate-300 peer-checked:bg-emerald-900/30 peer-checked:text-emerald-400 hover:text-white transition h-full flex flex-col items-center justify-center">
+                                        <i class="fa-solid fa-plus mb-1 text-lg"></i>
+                                        <span class="text-sm font-medium">Entrada</span>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer h-full">
+                                    <input type="radio" name="type" value="expense" class="peer hidden">
+                                    <div class="text-center px-2 py-2 rounded-lg nm-btn text-slate-300 peer-checked:bg-rose-900/30 peer-checked:text-rose-400 hover:text-white transition h-full flex flex-col items-center justify-center">
+                                        <i class="fa-solid fa-minus mb-1 text-lg"></i>
+                                        <span class="text-sm font-medium">Saída</span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col">
+                            <label class="block text-sm font-medium text-slate-300 mb-1">Pagamento</label>
+                            <div class="grid grid-cols-3 gap-2 flex-1">
+                                <label class="cursor-pointer h-full">
+                                    <input type="radio" name="paymentMethod" value="debit" class="peer hidden" checked>
+                                    <div class="text-center px-1 py-2 rounded-lg nm-btn text-slate-300 peer-checked:text-white hover:text-white transition h-full flex flex-col items-center justify-center">
+                                        <i class="fa-solid fa-building-columns mb-1 text-lg"></i>
+                                        <span class="text-xs font-medium">Débito</span>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer h-full">
+                                    <input type="radio" name="paymentMethod" value="credit" class="peer hidden">
+                                    <div class="text-center px-1 py-2 rounded-lg nm-btn text-slate-300 peer-checked:text-blue-400 hover:text-white transition h-full flex flex-col items-center justify-center">
+                                        <i class="fa-solid fa-credit-card mb-1 text-lg"></i>
+                                        <span class="text-xs font-medium">Crédito</span>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer h-full">
+                                    <input type="radio" name="paymentMethod" value="investimento" class="peer hidden">
+                                    <div class="text-center px-1 py-2 rounded-lg nm-btn text-slate-300 peer-checked:text-amber-400 hover:text-white transition h-full flex flex-col items-center justify-center">
+                                        <i class="fa-solid fa-chart-line mb-1 text-lg"></i>
+                                        <span class="text-xs font-medium">Invest.</span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-300 mb-1">Categoria</label>
+                        <select id="category" required class="w-full px-4 py-2 rounded-lg nm-inset text-white focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                            <!-- Options populated by JS -->
+                        </select>
+                    </div>
+
+                    <button id="submitBtn" type="submit" class="mt-2 w-full nm-btn-accent text-white font-semibold py-3 rounded-lg flex justify-center items-center gap-2">
+                        <i class="fa-solid fa-check"></i> <span>Adicionar Transação</span>
+                    </button>
+                    <button type="button" id="cancelEditBtn" class="hidden mt-2 w-full nm-btn text-white font-semibold py-3 rounded-lg flex justify-center items-center gap-2">
+                        <i class="fa-solid fa-xmark"></i> Cancelar Edição
+                    </button>
+                </form>
+            </div>
+
+            <!-- Charts -->
+            <div class="nm-flat p-6 rounded-2xl lg:col-span-2 flex flex-col gap-4">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center w-full border-b border-slate-700/50 pb-2 gap-3">
+                    <h2 class="text-xl font-bold text-white"><i class="fa-solid fa-chart-pie mr-2 text-indigo-400"></i>Análise Financeira</h2>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <select id="chartMonthSelector" class="nm-inset text-slate-300 text-sm font-semibold rounded-lg block px-3 py-1.5 outline-none cursor-pointer">
+                            <!-- Populated by JS -->
+                        </select>
+                        <div class="flex gap-1 nm-inset p-1 rounded-lg flex-wrap">
+                            <button id="btnChartDebit" class="px-3 py-1 rounded nm-btn text-white text-sm font-semibold transition" onclick="setChartType('debit')">Débito</button>
+                            <button id="btnChartCredit" class="px-3 py-1 rounded text-slate-400 hover:text-white text-sm font-semibold transition" onclick="setChartType('credit')">Crédito</button>
+                            <button id="btnChartInvest" class="px-3 py-1 rounded text-slate-400 hover:text-white text-sm font-semibold transition" onclick="setChartType('investimento')">Invest.</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="regularChartsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
+                    <div class="flex flex-col items-center justify-center w-full">
+                        <h3 class="text-md font-semibold mb-4 text-slate-300 self-start w-full">Despesas por Categoria</h3>
+                        <div class="relative w-full max-w-[280px] aspect-square flex-1 sensitive">
+                            <canvas id="categoryChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="flex flex-col items-center justify-center w-full">
+                        <h3 class="text-md font-semibold mb-4 text-slate-300 self-start w-full">Balanço Mensal</h3>
+                        <div class="relative w-full h-[250px] flex-1 sensitive">
+                            <canvas id="monthlyChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="investChartContainer" class="hidden mt-2 flex flex-col items-center justify-center w-full">
+                    <h3 class="text-md font-semibold mb-4 text-slate-300 self-start w-full">Evolução de Investimentos (Acumulado)</h3>
+                    <div class="relative w-full h-[250px] flex-1 sensitive">
+                        <canvas id="investLineChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+           <div class="nm-flat p-6 rounded-2xl overflow-hidden mt-8">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 border-b border-slate-700/50 pb-2 gap-3">
+                <h2 class="text-xl font-bold text-white">Histórico de Transações</h2>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2 nm-inset p-1.5 rounded-lg">
+                        <i class="fa-solid fa-sort text-slate-500 ml-1 text-xs"></i>
+                        <select id="histSortSelector" class="bg-transparent text-slate-400 text-xs font-semibold outline-none cursor-pointer hover:text-white transition" onchange="setHistorySort(this.value)">
+                            <option value="date-desc" class="bg-slate-800">Mais Recentes</option>
+                            <option value="date-asc" class="bg-slate-800">Mais Antigos</option>
+                            <option value="value-desc" class="bg-slate-800">Maior Valor</option>
+                            <option value="value-asc" class="bg-slate-800">Menor Valor</option>
+                            <option value="category" class="bg-slate-800">Categoria (A-Z)</option>
+                        </select>
+                    </div>
+                    <div class="flex gap-1 nm-inset p-1 rounded-lg flex-wrap">
+                        <button id="btnHistAll" class="px-3 py-1 rounded nm-btn text-white text-sm font-semibold transition" onclick="setHistoryFilter('all')">Todos</button>
+                        <button id="btnHistDebit" class="px-3 py-1 rounded text-slate-500 hover:text-white text-sm font-semibold transition" onclick="setHistoryFilter('debit')">Débito</button>
+                        <button id="btnHistCredit" class="px-3 py-1 rounded text-slate-500 hover:text-white text-sm font-semibold transition" onclick="setHistoryFilter('credit')">Crédito</button>
+                        <button id="btnHistInvest" class="px-3 py-1 rounded text-slate-500 hover:text-white text-sm font-semibold transition" onclick="setHistoryFilter('investimento')">Invest.</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="nm-inset text-slate-400 text-[10px] font-bold uppercase tracking-wider">
+                            <th class="py-3 px-4 font-semibold rounded-tl-lg">Data</th>
+                            <th class="py-3 px-4 font-semibold">Descrição</th>
+                            <th class="py-3 px-4 font-semibold">Categoria</th>
+                            <th class="py-3 px-4 font-semibold">Pagamento</th>
+                            <th class="py-3 px-4 font-semibold">Valor</th>
+                            <th class="py-3 px-4 font-semibold text-center rounded-tr-lg">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="transactionList" class="text-sm divide-y divide-slate-700">
+                        <!-- Transactions injected by JS -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="emptyState" class="text-center py-12 hidden">
+                <div class="text-slate-700 text-6xl mb-4"><i class="fa-solid fa-receipt"></i></div>
+                <p class="text-slate-400 text-lg">Nenhuma transação registrada.</p>
+                <p class="text-slate-500 text-sm mt-1">Adicione uma nova transação acima para começar.</p>
+            </div>
+        </div>
+
+        <!-- Simulator -->
+        <div class="nm-flat p-6 rounded-2xl mt-8">
+            <div class="flex justify-between items-center mb-6 border-b border-slate-700/50 pb-2">
+                <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-calculator text-amber-500"></i> Simulador Financeiro
+                </h2>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Sim Form -->
+                <div class="lg:col-span-1">
+                    <form id="simForm" class="flex flex-col gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1">Descrição</label>
+                            <input type="text" id="simDesc" required class="w-full px-4 py-2 rounded-lg nm-inset text-white focus:ring-2 focus:ring-amber-500 outline-none transition placeholder-slate-500" placeholder="Ex: Décimo Terceiro, IPVA...">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1">Valor (R$)</label>
+                            <input type="number" id="simAmount" step="0.01" min="0.01" required class="w-full px-4 py-2 rounded-lg nm-inset text-white focus:ring-2 focus:ring-amber-500 outline-none transition placeholder-slate-500" placeholder="0.00">
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="flex flex-col">
+                                <label class="block text-sm font-medium text-slate-300 mb-1">Tipo</label>
+                                <div class="grid grid-cols-2 gap-3 flex-1">
+                                    <label class="cursor-pointer h-full">
+                                        <input type="radio" name="simType" value="income" class="peer hidden" checked>
+                                        <div class="text-center px-2 py-2 rounded-lg nm-btn text-slate-300 peer-checked:bg-emerald-900/30 peer-checked:text-emerald-400 hover:text-white transition h-full flex flex-col items-center justify-center">
+                                            <i class="fa-solid fa-plus mb-1 text-lg"></i>
+                                            <span class="text-sm font-medium">Entrada</span>
+                                        </div>
+                                    </label>
+                                    <label class="cursor-pointer h-full">
+                                        <input type="radio" name="simType" value="expense" class="peer hidden">
+                                        <div class="text-center px-2 py-2 rounded-lg nm-btn text-slate-300 peer-checked:bg-rose-900/30 peer-checked:text-rose-400 hover:text-white transition h-full flex flex-col items-center justify-center">
+                                            <i class="fa-solid fa-minus mb-1 text-lg"></i>
+                                            <span class="text-sm font-medium">Saída</span>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="flex flex-col">
+                                <label class="block text-sm font-medium text-slate-300 mb-1">Forma</label>
+                                <div class="grid grid-cols-3 gap-2 flex-1">
+                                    <label class="cursor-pointer h-full">
+                                        <input type="radio" name="simPaymentMethod" value="debit" class="peer hidden" checked>
+                                        <div class="text-center px-1 py-2 rounded-lg nm-btn text-slate-300 peer-checked:text-white hover:text-white transition h-full flex flex-col items-center justify-center">
+                                            <i class="fa-solid fa-building-columns mb-1 text-lg"></i>
+                                            <span class="text-xs font-medium">Déb.</span>
+                                        </div>
+                                    </label>
+                                    <label class="cursor-pointer h-full">
+                                        <input type="radio" name="simPaymentMethod" value="credit" class="peer hidden">
+                                        <div class="text-center px-1 py-2 rounded-lg nm-btn text-slate-300 peer-checked:text-blue-400 hover:text-white transition h-full flex flex-col items-center justify-center">
+                                            <i class="fa-solid fa-credit-card mb-1 text-lg"></i>
+                                            <span class="text-xs font-medium">Créd.</span>
+                                        </div>
+                                    </label>
+                                    <label class="cursor-pointer h-full">
+                                        <input type="radio" name="simPaymentMethod" value="investimento" class="peer hidden">
+                                        <div class="text-center px-1 py-2 rounded-lg nm-btn text-slate-300 peer-checked:text-amber-400 hover:text-white transition h-full flex flex-col items-center justify-center">
+                                            <i class="fa-solid fa-chart-line mb-1 text-lg"></i>
+                                            <span class="text-xs font-medium">Inv.</span>
+                                        </div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="mt-2 w-full nm-btn-accent text-white font-semibold py-3 rounded-lg flex justify-center items-center gap-2">
+                            Adicionar à Simulação
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Sim Data -->
+                <div class="lg:col-span-2 flex flex-col">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                        <div class="nm-inset p-4 rounded-xl">
+                            <p class="text-xs text-slate-400 mb-1">Proj. Débito (Base: <span id="simBaseDebit" class="sensitive">R$ 0,00</span>)</p>
+                            <p id="simProjDebit" class="text-xl font-bold text-white transition-colors duration-300 sensitive">R$ 0,00</p>
+                        </div>
+                        <div class="nm-inset p-4 rounded-xl">
+                            <p class="text-xs text-slate-400 mb-1">Proj. Crédito (Base: <span id="simBaseCredit" class="sensitive">R$ 0,00</span>)</p>
+                            <p id="simProjCredit" class="text-xl font-bold text-white transition-colors duration-300 sensitive">R$ 0,00</p>
+                        </div>
+                        <div class="nm-inset p-4 rounded-xl">
+                            <p class="text-xs text-slate-400 mb-1">Proj. Invest. (Base: <span id="simBaseInvest" class="sensitive">R$ 0,00</span>)</p>
+                            <p id="simProjInvest" class="text-xl font-bold text-white transition-colors duration-300 sensitive">R$ 0,00</p>
+                        </div>
+                    </div>
+                    
+                    <div class="overflow-x-auto flex-1 nm-flat rounded-lg">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="nm-inset text-slate-400 text-sm">
+                                    <th class="py-2 px-4 font-semibold rounded-tl-lg">Descrição</th>
+                                    <th class="py-2 px-4 font-semibold">Valor</th>
+                                    <th class="py-2 px-4 font-semibold text-center rounded-tr-lg">Ação</th>
+                                </tr>
+                            </thead>
+                            <tbody id="simList" class="text-sm divide-y divide-slate-700/30">
+                                <!-- Sim injected by JS -->
+                            </tbody>
+                        </table>
+                        <div id="simEmptyState" class="text-center py-8">
+                            <p class="text-slate-500 text-sm">Nenhuma simulação adicionada.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="nm-flat p-6 rounded-2xl mt-8">
+            <div class="flex justify-between items-center mb-6 border-b border-slate-700/50 pb-2">
+                <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-indigo-400"></i> Lista de Desejos & Futuras Compras
+                </h2>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Wishlist Form -->
+                <div class="lg:col-span-1">
+                    <form id="wishlistForm" class="flex flex-col gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1">O que você quer comprar?</label>
+                            <input type="text" id="wishDesc" required class="w-full px-4 py-2 rounded-lg nm-inset text-white focus:ring-2 focus:ring-indigo-500 outline-none transition placeholder-slate-500" placeholder="Ex: Notebook novo, Viagem...">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-300 mb-1">Valor Estimado (R$ - Opcional)</label>
+                            <input type="number" id="wishAmount" step="0.01" min="0" class="w-full px-4 py-2 rounded-lg nm-inset text-white focus:ring-2 focus:ring-indigo-500 outline-none transition placeholder-slate-500" placeholder="0.00">
+                        </div>
+                        <button type="submit" class="mt-2 w-full nm-btn-accent text-white font-semibold py-3 rounded-lg flex justify-center items-center gap-2">
+                            <i class="fa-solid fa-plus"></i> Adicionar à Lista
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Wishlist Data -->
+                <div class="lg:col-span-2 flex flex-col">
+                    <div id="wishlistItems" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <!-- Items injected by JS -->
+                    </div>
+                    <div id="wishlistEmptyState" class="text-center py-12 nm-inset rounded-xl">
+                        <div class="text-slate-600 text-5xl mb-3"><i class="fa-solid fa-cart-shopping"></i></div>
+                        <p class="text-slate-500 text-sm">Sua lista de desejos está vazia.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 flex flex-col gap-2 z-50"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
